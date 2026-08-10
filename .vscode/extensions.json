@@ -1,0 +1,9 @@
+{
+  // VS Code will offer to install these when you open the project.
+  // None are required — the project runs with zero extensions.
+  "recommendations": [
+    "ritwickdey.liveserver",
+    "ms-vscode.live-server",
+    "esbenp.prettier-vscode"
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  // Tasks = things VS Code can run for you.
+  // This one starts the little web server the game needs.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Start SimChennai server",
+      "type": "shell",
+      "command": "python",
+      "args": ["-m", "http.server", "8778", "--directory", "${workspaceFolder}/app"],
+      "isBackground": true,
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "close": false
+      },
+      "problemMatcher": {
+        // Tells VS Code "the server is ready" as soon as it prints its first line,
+        // so pressing F5 doesn't hang waiting forever.
+        "pattern": [{ "regexp": ".", "file": 1, "location": 2, "message": 3 }],
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".",
+          "endsPattern": "."
+        }
+      }
+    },
+    {
+      "label": "Stop SimChennai server",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile", "-Command",
+        "Get-NetTCPConnection -LocalPort 8778 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }"
+      ],
+      "presentation": { "reveal": "silent" },
+      "problemMatcher": []
+    }
+  ]
+}

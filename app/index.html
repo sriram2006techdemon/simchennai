@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SimChennai — the city is real</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css?v=27">
+</head>
+<body>
+<div id="boot">
+  <div class="boot-ring"></div>
+  <div class="boot-mark">Sim<span>Chennai</span></div>
+  <div class="boot-sub">the city is real</div>
+  <div class="boot-log" id="boot-log">establishing satellite link…</div>
+</div>
+
+<div id="app">
+  <header id="topbar">
+    <div id="logo"><b>Sim<span>Chennai</span></b></div>
+    <nav id="modes">
+      <button class="mode-btn active" data-mode="past">🕰 Lake Ledger</button>
+      <button class="mode-btn" data-mode="play">🛠 Fix the City</button>
+      <button class="mode-btn" data-mode="xray">🩻 Report Card</button>
+      <button class="mode-btn" data-mode="news">📰 City Pulse</button>
+      <button class="mode-btn" data-mode="action">⚖ Action Plan</button>
+      <button class="mode-btn" data-mode="life">🏥 Lifelines</button>
+      <button class="mode-btn" data-mode="future">📄 File Plan</button>
+    </nav>
+    <div id="tagline">When you win the game, the city wins for real.</div>
+  </header>
+
+  <div id="main">
+    <div id="map"></div>
+
+    <div id="right">
+    <div id="real-bar">
+      <span id="real-badge">◻ stand-in data</span>
+      <button id="real-btn" title="Download real Chennai elevation, buildings and greenery">🛰️ Load REAL Chennai data</button>
+      <button id="real-dl" title="Save the downloaded data as a file to ship with the project">💾</button>
+      <span id="real-status"></span>
+    </div>
+
+    <!-- PAST panel -->
+    <aside id="panel-past" class="panel">
+      <h2>The Lake Ledger</h2>
+      <p class="hint">Drag the year. Watch Chennai delete its lakes.</p>
+      <div id="year-row"><span id="year-label">1991</span>
+        <input type="range" id="year-slider" min="1991" max="2025" value="1991" step="1" aria-label="Year, 1991 to 2025">
+      </div>
+      <div id="ledger"></div>
+      <div class="ledger-total" id="ledger-total"></div>
+      <button id="flood-btn" class="big red">▶ Replay the flood — 1 Dec 2015 (494 mm)</button>
+      <button id="undo-btn" class="big green" disabled>↺ Undo history: restore 1991 lakes</button>
+      <p id="flood-verdict" class="verdict"></p>
+    </aside>
+
+    <!-- PLAY panel -->
+    <aside id="panel-play" class="panel hidden">
+      <div id="challenge-banner"></div>
+      <h2>Your budget: <span id="budget">₹10.0 cr</span></h2>
+      <div id="scorebar">
+        <div class="meter"><label>🌡 Cool score</label><div class="bar"><div id="cool-bar"></div></div><span id="cool-val">0 ppl</span></div>
+        <div class="meter"><label>💧 Dry score</label><div class="bar"><div id="dry-bar"></div></div><span id="dry-val">0 bldgs</span></div>
+        <div class="meter"><label>🏆 City score</label><div class="bar"><div id="score-bar"></div></div><span id="score-val">0</span></div>
+      </div>
+      <h3>Your moves</h3>
+      <button class="tool big" data-tool="trees">🌳 Plant trees <small>₹12 lakh / hectare</small></button>
+      <button class="tool big" data-tool="roofs">🏠 Cool roofs <small>₹300 / m² — paint them white</small></button>
+      <button class="tool big" data-tool="lake">💧 Restore a lake <small>click a grey ghost lake</small></button>
+      <button class="tool big" data-tool="drains">🕳 Fix storm drains <small>de-silt + micro-drains — ₹4 lakh/street cell</small></button>
+      <div id="layer-row">
+        <label><input type="radio" name="layer" value="heat" checked> Show HEAT</label>
+        <label><input type="radio" name="layer" value="flood"> Show FLOOD RISK</label>
+      </div>
+      <label id="towers-row"><input type="checkbox" id="towers-cb"> 🔥 Heat as 3D towers <small>(watch them sink as you plant)</small></label>
+      <div id="rain-row">
+        <label>⛈ Test a storm: <b id="rain-label">494</b> mm/day</label>
+        <input type="range" id="rain-slider" min="100" max="600" step="10" value="494" aria-label="Storm size in millimetres per day">
+        <small class="hint">494 mm = the real 1 Dec 2015 storm. Drag to ask "what if?"</small>
+      </div>
+      <div id="play-log" class="log"></div>
+      <div id="badge-shelf" title="Your badges"></div>
+      <p class="hint">The science: +10% trees ≈ −0.4°C (Ziter 2019) · white roofs up to ~1.5°C fully treated · a lake holds area × 1.5 m of rain · working drains carry street water away. Two diseases, four cures.</p>
+      <button id="reset-btn" class="big red">↻ Start over (new game)</button>
+    </aside>
+
+    <!-- X-RAY panel: the Climate Report Card -->
+    <aside id="panel-xray" class="panel hidden">
+      <h2>Climate Report Card</h2>
+      <p class="hint">Every area gets a heat score, a flood score, and a grade A–E — computed live from the map, including your fixes. Pick your area, or click the map.</p>
+      <select id="xray-area" class="textbox" aria-label="Choose your area"></select>
+      <div id="xray-card"></div>
+      <h3>Who needs help first</h3>
+      <div id="xray-rank"></div>
+      <p class="hint">Hand this list to the corporation: it IS the priority budget.</p>
+    </aside>
+
+    <!-- NEWS panel: real reported problems, solvable in-game -->
+    <aside id="panel-news" class="panel hidden">
+      <h2>City Pulse 📰</h2>
+      <p class="hint">Real, reported Chennai problems — each one lives at a real place on this map. Fly there, fix it in the game, then take the plan to the people who can fix it for real.</p>
+      <div id="news-feed"></div>
+    </aside>
+
+    <!-- ACTION PLAN panel: today's news → what to demand from government -->
+    <aside id="panel-action" class="panel hidden">
+      <h2>Action Plan ⚖</h2>
+      <p class="hint">Every live Chennai story, matched to its real place, checked against the satellite data, and turned into a specific costed demand — naming the department and how to file it. Printed with your proposal.</p>
+      <div id="action-feed"></div>
+      <h3>Accountability tracker</h3>
+      <div id="officials-feed"></div>
+    </aside>
+
+    <!-- LIFELINES panel: schools, hospitals and clinics in the flood zone -->
+    <aside id="panel-life" class="panel hidden">
+      <h2>Lifelines at Risk 🏥</h2>
+      <p class="hint">When a school or hospital floods, the disaster stops being about property. Nobody publishes this list for Chennai — so here it is, by name, from real ground heights.</p>
+      <div id="life-feed"></div>
+    </aside>
+
+    <!-- FUTURE panel -->
+    <aside id="panel-future" class="panel hidden">
+      <h2>File your plan</h2>
+      <p class="hint">Your moves become a real one-page proposal for your ward councillor.</p>
+      <input id="p-name" class="textbox" type="text" placeholder="Your name (optional)" maxlength="60">
+      <input id="p-ward" class="textbox" type="text" placeholder="Your ward number (e.g. 176)" maxlength="10">
+      <div id="plan-preview"></div>
+      <button id="print-btn" class="big green">🖨 Print / save as PDF (English + தமிழ்)</button>
+    </aside>
+
+    <!-- AI City Planner (always visible) -->
+    <div id="ai-dock">
+      <div id="ai-head">🧠 AI City Planner
+        <button id="ai-config-btn" title="AI settings">⚙</button>
+      </div>
+      <div id="ai-config" class="hidden">
+        <input class="textbox" id="ai-url" placeholder="LLM endpoint (default: local Ollama)" aria-label="AI endpoint URL">
+        <input class="textbox" id="ai-model" placeholder="Model (default: phi3 — auto-detects yours)" aria-label="AI model name">
+        <input class="textbox" id="ai-key" placeholder="API key (only for cloud free tiers)" type="password" aria-label="API key">
+        <small class="hint">Leave empty = Ollama on this laptop. No AI at all? The built-in offline planner still answers.</small>
+      </div>
+      <div id="ai-msgs"></div>
+      <div id="ai-row">
+        <input id="ai-input" class="textbox" placeholder="Ask… e.g. where should I plant trees?">
+        <button id="ai-send">➤</button>
+      </div>
+      <button id="ai-suggest">✨ Suggest my best move</button>
+    </div>
+    </div><!-- /right -->
+  </div>
+</div>
+
+<!-- printable proposal -->
+<div id="proposal"></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<!-- ?v= bumps force browsers to fetch fresh code instead of a stale cached copy.
+     Bump this number whenever you edit a .js/.css file. -->
+<script src="data.js?v=27"></script>
+<script src="physics.js?v=27"></script>
+<script src="game.js?v=27"></script>
+<script src="ai.js?v=27"></script>
+<script src="xray.js?v=27"></script>
+<script src="news.js?v=27"></script>
+<script src="explorer.js?v=27"></script>
+<script src="realdata.js?v=27"></script>
+<script src="livenews.js?v=27"></script>
+<script src="drainage.js?v=27"></script>
+<script src="actionplan.js?v=27"></script>
+<script src="lifelines.js?v=27"></script>
+<script src="ghostrivers.js?v=27"></script>
+<script src="juice.js?v=27"></script>
+</body>
+</html>

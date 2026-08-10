@@ -1,0 +1,26 @@
+{
+  // Editor comfort for this project
+  "editor.tabSize": 2,
+  "editor.wordWrap": "on",
+  "editor.formatOnSave": false,
+  "files.eol": "\n",
+  "files.trimTrailingWhitespace": true,
+
+  // Live Server extension (if installed) uses the same port as our task
+  "liveServer.settings.port": 8778,
+  "liveServer.settings.root": "/app",
+
+  // Hide noise in the file tree
+  "files.exclude": {
+    "**/.git": true
+  },
+
+  // The Earth Engine scripts are JavaScript but run on Google's servers,
+  // where `ee`, `Map` and `Export` already exist — don't flag them as errors.
+  "javascript.validate.enable": true,
+  "js/ts.implicitProjectConfig.checkJs": false,
+
+  "search.exclude": {
+    "**/city_real.json": true
+  }
+}

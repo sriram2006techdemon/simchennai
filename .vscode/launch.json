@@ -1,0 +1,26 @@
+{
+  // Press F5 → VS Code starts the server, then opens the game in a browser
+  // with the debugger attached (breakpoints in .js files will work).
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "▶ Play SimChennai (Edge)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:8778/index.html",
+      "webRoot": "${workspaceFolder}/app",
+      "preLaunchTask": "Start SimChennai server",
+      "postDebugTask": "Stop SimChennai server"
+    },
+    {
+      "name": "▶ Play SimChennai (Chrome)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:8778/index.html",
+      "webRoot": "${workspaceFolder}/app",
+      "preLaunchTask": "Start SimChennai server",
+      "postDebugTask": "Stop SimChennai server"
+    }
+  ],
+  "compounds": []
+}
