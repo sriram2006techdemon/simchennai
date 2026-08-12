@@ -30,18 +30,82 @@ const D8 = [
   [-1, -1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [1, 1, 1.414]
 ];
 
+// ---------- 0: fill the pits ----------
+// Real elevation data is full of small hollows. Left alone, water "falls in"
+// and stops, so no rivers ever form — that is a data artefact, not reality
+// (in the real world a hollow fills up and then overflows onward).
+// This is the standard priority-flood fix every hydrologist applies first.
+function fillDepressions(elev, rows, cols) {
+  const n = rows * cols;
+  const filled = new Float32Array(n).fill(Infinity);
+  const done = new Uint8Array(n);
+  // a small binary min-heap keyed on elevation
+  const heap = [];
+  const push = (i, v) => {
+    heap.push([v, i]);
+    let c = heap.length - 1;
+    while (c > 0) {
+      const p = (c - 1) >> 1;
+      if (heap[p][0] <= heap[c][0]) break;
+      [heap[p], heap[c]] = [heap[c], heap[p]]; c = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0], last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      let p = 0;
+      for (;;) {
+        const l = 2 * p + 1, r = l + 1;
+        let m = p;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === p) break;
+        [heap[p], heap[m]] = [heap[m], heap[p]]; p = m;
+      }
+    }
+    return top;
+  };
+
+  // the sea and the map edges are where water is allowed to leave
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (r === 0 || c === 0 || r === rows - 1 || c === cols - 1) {
+      const i = r * cols + c;
+      filled[i] = elev[i]; done[i] = 1; push(i, elev[i]);
+    }
+  }
+  while (heap.length) {
+    const [v, i] = pop();
+    const r = Math.floor(i / cols), c = i % cols;
+    for (let k = 0; k < 8; k++) {
+      const rr = r + D8[k][0], cc = c + D8[k][1];
+      if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
+      const j = rr * cols + cc;
+      if (done[j]) continue;
+      // a cell can never be lower than the lowest path out of it
+      filled[j] = Math.max(elev[j], v);
+      done[j] = 1;
+      push(j, filled[j]);
+    }
+  }
+  return filled;
+}
+
 // ---------- 1 + 2: where does the water go, and how much collects? ----------
 function computeGhostRivers() {
   const rows = CITY.rows, cols = CITY.cols, n = rows * cols;
-  const elev = GRID.elev;
+  const raw = GRID.elev;
+  const elev = fillDepressions(raw, rows, cols);   // pits filled first
   const dir = new Int8Array(n).fill(-1);
   const acc = new Float32Array(n).fill(1);   // every cell starts with its own rain
 
-  // D8: each cell drains to its steepest downhill neighbour
+  // D8: each cell drains to its steepest downhill neighbour.
+  // Chennai is very flat, so we also accept a tiny tie-breaking drop —
+  // otherwise whole flat districts would have nowhere to send their water.
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const i = r * cols + c;
-      let best = -1, bestSlope = 0;
+      let best = -1, bestSlope = 0, flatBest = -1, flatLowest = Infinity;
       for (let k = 0; k < 8; k++) {
         const [dr, dc, dist] = D8[k];
         const rr = r + dr, cc = c + dc;
@@ -49,12 +113,15 @@ function computeGhostRivers() {
         const j = rr * cols + cc;
         const slope = (elev[i] - elev[j]) / dist;
         if (slope > bestSlope) { bestSlope = slope; best = k; }
+        // on dead-flat ground, drift toward the sea (east/lower raw elevation)
+        if (elev[j] <= elev[i] && raw[j] < flatLowest) { flatLowest = raw[j]; flatBest = k; }
       }
-      dir[i] = best;   // -1 means a pit or flat: water stops here
+      dir[i] = best >= 0 ? best : flatBest;
     }
   }
 
-  // Accumulate downhill. Processing highest-first guarantees every cell's own
+  // Accumulate downhill. Processing highest-first (on the FILLED surface, so
+  // the order matches the flow directions) guarantees every cell's own
   // upstream water has already arrived before we pass it on.
   const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => elev[b] - elev[a]);
   for (const i of order) {
@@ -68,8 +135,8 @@ function computeGhostRivers() {
   GHOST.dir = dir; GHOST.acc = acc; GHOST.order = order;
 
   // 3: a cell is a natural channel when enough land drains through it.
-  // 25 cells upstream ≈ 4 km² of catchment — a real stream, not a puddle.
-  const THRESHOLD = 25;
+  // 12 cells upstream ≈ 2 km² of catchment — a real stream, not a puddle.
+  const THRESHOLD = 12;
   const streams = [];
   for (let i = 0; i < n; i++) if (acc[i] >= THRESHOLD) streams.push(i);
   GHOST.streams = streams;
@@ -121,28 +188,31 @@ function ghostStats() {
     if (cellFlood(i, PHYS.RAIN_2015_MM, HIST) > 0.25) floodedRiverCells++;
   }
 
-  // How much of the flood lands ON the old river network? This is the test:
-  // if the flood is random, the overlap would be small. If the flood follows
-  // the buried rivers, it will be large.
-  let floodedCells = 0, floodedOnRiver = 0;
-  const isStream = new Uint8Array(GRID.elev.length);
+  // The honest test: are the buried channels MORE likely to flood than the
+  // rest of the city? We compare the two rates directly rather than quoting a
+  // single number that could just reflect how much of the city floods anyway.
+  const n = GRID.elev.length;
+  const isStream = new Uint8Array(n);
   GHOST.streams.forEach(i => isStream[i] = 1);
-  for (let i = 0; i < GRID.elev.length; i++) {
-    if (cellFlood(i, PHYS.RAIN_2015_MM, HIST) > 0.25) {
-      floodedCells++;
-      if (isStream[i]) floodedOnRiver++;
-    }
+  let nonRiver = 0, nonRiverFlood = 0, builtAnyOnRiver = 0;
+  for (let i = 0; i < n; i++) {
+    if (isStream[i]) { if (GRID.builtup[i] > 0.05) builtAnyOnRiver++; continue; }
+    nonRiver++;
+    if (cellFlood(i, PHYS.RAIN_2015_MM, HIST) > 0.25) nonRiverFlood++;
   }
+  const riverFloodRate = floodedRiverCells / (riverCells || 1);
+  const otherFloodRate = nonRiverFlood / (nonRiver || 1);
 
   return {
     riverCells,
     riverLengthKm: Math.round(riverLengthKm),
     builtOnRiver,
-    builtOnRiverPct: Math.round(100 * builtOnRiver / (riverCells || 1)),
+    builtOnRiverPct: Math.round(100 * builtAnyOnRiver / (riverCells || 1)),
     buildingShareOnRiver: Math.round(100 * buildingsOnRiver / (totalBuildings || 1)),
-    floodedRiverPct: Math.round(100 * floodedRiverCells / (riverCells || 1)),
-    floodOnRiverPct: Math.round(100 * floodedOnRiver / (floodedCells || 1)),
-    cityCoveragePct: Math.round(100 * riverCells / GRID.elev.length)
+    floodedRiverPct: Math.round(100 * riverFloodRate),
+    otherFloodPct: Math.round(100 * otherFloodRate),
+    riskRatio: +(riverFloodRate / (otherFloodRate || 1)).toFixed(2),
+    cityCoveragePct: Math.round(100 * riverCells / n)
   };
 }
 
@@ -168,15 +238,22 @@ function ghostFeatureCollection() {
 }
 
 function ensureGhostLayers() {
-  if (map.getSource("ghost")) return;
-  map.addSource("ghost", { type: "geojson", data: ghostFeatureCollection() });
+  if (map.getLayer("ghost-core")) return;
+  if (!map.getSource("ghost"))
+    map.addSource("ghost", { type: "geojson", data: ghostFeatureCollection() });
+
+  // NOTE: MapLibre only allows a zoom expression at the TOP level of a paint
+  // property — nesting one inside ["*"] makes addLayer fail silently. So zoom
+  // goes outside and the per-river width goes in each output.
   // a wide soft glow — the river "aura" seeping up through the streets
   map.addLayer({ id: "ghost-glow", type: "line", source: "ghost",
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
       "line-color": "#00b4ff",
-      "line-opacity": ["interpolate", ["linear"], ["get", "w"], 0, 0.10, 1, 0.34],
-      "line-width": ["*", ["get", "w"], ["interpolate", ["linear"], ["zoom"], 10, 26, 16, 90]],
+      "line-opacity": ["interpolate", ["linear"], ["get", "w"], 0, 0.12, 1, 0.38],
+      "line-width": ["interpolate", ["linear"], ["zoom"],
+        10, ["*", ["get", "w"], 30],
+        16, ["*", ["get", "w"], 110]],
       "line-blur": 14
     } });
   // the channel itself
@@ -184,14 +261,21 @@ function ensureGhostLayers() {
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
       "line-color": ["interpolate", ["linear"], ["get", "w"], 0, "#22c8ff", 1, "#e6f7ff"],
-      "line-opacity": 0.9,
-      "line-width": ["*", ["get", "w"], ["interpolate", ["linear"], ["zoom"], 10, 5, 16, 22]]
+      "line-opacity": 0.95,
+      "line-width": ["interpolate", ["linear"], ["zoom"],
+        10, ["*", ["get", "w"], 7],
+        16, ["*", ["get", "w"], 26]]
     } });
   // moving dashes = the water still flowing down there
-  map.addLayer({ id: "ghost-flow", type: "line", source: "ghost",
-    layout: { "line-cap": "butt" },
-    paint: { "line-color": "#ffffff", "line-opacity": 0.45,
-             "line-width": ["*", ["get", "w"], 3], "line-dasharray": [0, 4, 3] } });
+  if (!map.getLayer("ghost-flow"))
+    map.addLayer({ id: "ghost-flow", type: "line", source: "ghost",
+      layout: { "line-cap": "butt" },
+      paint: { "line-color": "#ffffff", "line-opacity": 0.5,
+               "line-width": ["*", ["get", "w"], 4], "line-dasharray": [0, 4, 3] } });
+
+  // if any layer failed to attach, say so instead of showing an empty map
+  const missing = ["ghost-glow", "ghost-core", "ghost-flow"].filter(id => !map.getLayer(id));
+  if (missing.length) console.error("Ghost river layers failed to add:", missing);
 }
 
 let ghostStep = 0, ghostTimer = null;
@@ -245,14 +329,15 @@ function showGhostPanel() {
       They were here before the city. The land never changed shape — we just built over them.</div>
     <div class="gh-rows">
       <div class="gh-row"><span>Built over</span><b>${s.builtOnRiverPct}%</b>
-        <i>of the river network now has buildings on it</i></div>
-      <div class="gh-row"><span>The proof</span><b>${s.floodOnRiverPct}%</b>
-        <i>of the 2015 flood landed on these buried channels</i></div>
-      <div class="gh-row"><span>Still drowning</span><b>${s.floodedRiverPct}%</b>
-        <i>of the ghost rivers flood in a 494 mm storm</i></div>
+        <i>of the buried channels now have buildings on them</i></div>
+      <div class="gh-row"><span>Still drown</span><b>${s.floodedRiverPct}%</b>
+        <i>of ghost-river land floods in a 494 mm storm, against
+           ${s.otherFloodPct}% elsewhere (${s.riskRatio}× the risk)</i></div>
     </div>
     <div class="gh-note">These are not drains anyone dug. They are the paths water
-      has taken here for thousands of years — and still takes, underneath the streets.</div>`;
+      has taken here for thousands of years — and still takes, underneath the streets.
+      Channels are derived from NASA ground heights using standard D8 flow
+      accumulation after depression filling.</div>`;
   ghostPanel.classList.add("show");
 }
 

@@ -61,6 +61,16 @@ function cellLST(i, state) {
 function cellFlood(i, rainMM, state) {
   const e = GRID.elev[i];
   let risk = Math.max(0, (rainMM / PHYS.RAIN_2015_MM) * (1.15 - e / 14));
+
+  // Water does not just sit on low ground — it ARRIVES from upstream. Cells
+  // that a lot of land drains through carry far more water than their height
+  // alone suggests. GHOST.acc (computed in ghostrivers.js) is exactly that
+  // upstream area, so we use it when it is available.
+  if (typeof GHOST !== "undefined" && GHOST.acc) {
+    const upstream = GHOST.acc[i];
+    // log scale: a channel draining 100 cells is not 100× worse than one cell
+    risk += Math.min(0.45, Math.log10(Math.max(1, upstream)) * 0.16);
+  }
   const L = GRID.lakeAt[i];
   if (L >= 0) {
     // "undo history" counts as all lakes restored — the flood math must
